@@ -1,0 +1,5 @@
+Pocket Lab 0.1.0 — QA source preview.
+Original implementation and vector icon original to this project.
+No third-party runtime component, library, model, font or asset bundled.
+Android platform APIs and system fonts are supplied by the device.
+No production licence or redistribution rights granted by this QA build.

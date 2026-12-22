@@ -1,0 +1,16 @@
+# Local build output and sensitive signing material
+/build/
+/build-*/
+/out/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.idsig
+__pycache__/
+*.pyc
+local.properties
+.env
