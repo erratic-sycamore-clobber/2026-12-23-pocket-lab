@@ -75,3 +75,6 @@ independent security audit and owner sign-off all remain required.
 
 ## Source status
 Public QA source preview. No production APK or software licence is granted here; the project owner has not selected a public redistribution licence. The public notice is redacted for privacy, so prior private QA APK hashes do not identify builds of this public snapshot.
+
+## Repository layout
+Source and resources are separate from executable host/device tests and build tooling. Keep essential build, security/privacy, version and provenance documentation visible; use GitHub Releases rather than bloating the source tree with binaries. Structure inspiration, not code: [Google Android architecture samples](https://github.com/android/architecture-samples), [Now in Android testing strategy](https://github.com/android/nowinandroid/wiki/Testing-strategy-and-how-to-test), [GitHub repository best practices](https://docs.github.com/en/repositories/creating-and-managing-repositories/best-practices-for-repositories). Reviewed 2026-12-22 UTC. Framework, dependencies, Gradle structure and upstream implementations were not copied into these small native apps.
