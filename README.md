@@ -1,4 +1,4 @@
-# Pocket Lab 0.1.3 (QA source preview)
+# Pocket Lab 0.1.4 (QA source preview)
 
 Native Android instrument toolkit. Android 8 / API 26 minimum, API 35 target;
 no requested permissions, no runtime libraries, no persistence, no Internet.
@@ -66,7 +66,7 @@ variations) is **not** proven by static inspection. No real user data in cloud.
 
 ## Current candidate
 
-Stale rotation readings now yield to a fresh calibrated fallback heading, including Stop. Returning valid rotation readings regain preference. 322 local host/source checks passed; two unsigned builds were byte-identical. Physical calibration and Android runtime remain unverified.
+Stale rotation readings now yield to a fresh calibrated fallback heading, including Stop. Returning valid rotation readings regain preference. Polite session-status announcements exclude periodic sensor refreshes. Control borders and focus indicators meet measured source-palette contrast targets. 336 local host/source checks passed; exact private QA source rebuilt byte-identically. Physical calibration, TalkBack and Android runtime remain unverified.
 
 ## Release gate
 This is not a production release. Synthetic host tests and artifact integrity
