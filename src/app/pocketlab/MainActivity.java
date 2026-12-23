@@ -408,7 +408,11 @@ public final class MainActivity extends Activity {
         }
         @Override public void onAccuracyChanged(Sensor sensor,int accuracy){
             if(!owns(this)||sensor==null||registered.get(sensor.getType())!=sensor)return;
-            if(sensor.getType()==Sensor.TYPE_MAGNETIC_FIELD){magneticAccuracy=accuracy;fallbackHeading();}
+            if(sensor.getType()==Sensor.TYPE_MAGNETIC_FIELD){
+                // A status change can invalidate a stored vector, not calibrate it retroactively.
+                // Only a newly admitted sensor event can restore its accuracy.
+                magneticAccuracy=Math.min(magneticAccuracy,accuracy);fallbackHeading();
+            }
             if(sensor.getType()==Sensor.TYPE_ROTATION_VECTOR){
                 rotationAccuracy=accuracy;
                 if(accuracy<SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM){rotationSeen=false;fallbackHeading();}

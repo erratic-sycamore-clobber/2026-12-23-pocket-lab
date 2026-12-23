@@ -1,4 +1,4 @@
-# Pocket Lab 0.1.5 (QA source preview)
+# Pocket Lab 0.1.6 (QA source preview)
 
 Native Android instrument toolkit. Android 8 / API 26 minimum, API 35 target;
 no requested permissions, no runtime libraries, no persistence, no Internet.
@@ -16,7 +16,7 @@ all-day pedometer. Only existing sensors are used.
   time, estimated acceleration RMS/peak.
 - Orientation: tilt, magnetic heading, magnetic field, angular speed on
   devices with the applicable sensor(s). Last accepted continuous values are
-  hidden after two seconds without updates.
+  hidden after two seconds without updates. Accuracy status cannot retroactively revalidate a magnetic sample; recovery needs a fresh admitted reading.
 - Environment: illuminance, ambient temp/humidity, pressure and relative
   elevation, near/far proximity on supported sensors. On-change sensors can
   produce a single reading; displays are not guaranteed continuously updated.
