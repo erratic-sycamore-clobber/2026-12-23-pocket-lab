@@ -289,6 +289,7 @@ public final class MainActivity extends Activity {
             // Do not turn stale live orientation values into apparently valid stopped results.
             long now=SystemClock.elapsedRealtimeNanos();
             if(tool==Tool.ORIENTATION){
+                refreshHeadingSource(now);
                 if(!recentAt(orientationSource(),now))tilt=Double.NaN;
                 if(!recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))field=Double.NaN;
                 if(!recentAt(Sensor.TYPE_GYROSCOPE,now))gyro=Double.NaN;
@@ -366,6 +367,14 @@ public final class MainActivity extends Activity {
                 default:break;
             }
         }
+        private void refreshHeadingSource(long now){
+            // A vanished preferred stream must not suppress a fresh calibrated fallback.
+            if(rotationSeen&&!recentAt(Sensor.TYPE_ROTATION_VECTOR,now)){
+                rotationSeen=false;heading=Double.NaN;
+                if(recentAt(orientationSource(),now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))
+                    fallbackHeading();
+            }
+        }
         private void fallbackHeading(){
             if(rotationSeen)return;
             heading=Double.NaN;
@@ -429,6 +438,7 @@ public final class MainActivity extends Activity {
                     line(b,"Estimated peak motion",motion.peak(),"m/s²",2);
                     break;
                 case ORIENTATION:
+                    if(live==this)refreshHeadingSource(SystemClock.elapsedRealtimeNanos());
                     if(orientationSource()!=0)line(b,"Tilt",recent(orientationSource())?tilt:Double.NaN,"°",1);
                     if(has(Sensor.TYPE_ROTATION_VECTOR)||orientationSource()!=0&&has(Sensor.TYPE_MAGNETIC_FIELD))line(b,"Magnetic heading",(rotationSeen?recent(Sensor.TYPE_ROTATION_VECTOR):recent(orientationSource())&&recent(Sensor.TYPE_MAGNETIC_FIELD))?heading:Double.NaN,"°",0);
                     if(has(Sensor.TYPE_MAGNETIC_FIELD))line(b,"Magnetic field",recent(Sensor.TYPE_MAGNETIC_FIELD)?field:Double.NaN,"µT",1);
