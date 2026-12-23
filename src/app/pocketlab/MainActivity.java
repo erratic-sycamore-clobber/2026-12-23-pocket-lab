@@ -287,15 +287,15 @@ public final class MainActivity extends Activity {
         Session(long id,Tool tool){this.id=id;this.tool=tool;}
         void discardLiveInputs(){
             // Do not turn stale live orientation values into apparently valid stopped results.
+            long now=SystemClock.elapsedRealtimeNanos();
             if(tool==Tool.ORIENTATION){
-                long now=SystemClock.elapsedRealtimeNanos();
                 if(!recentAt(orientationSource(),now))tilt=Double.NaN;
                 if(!recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))field=Double.NaN;
                 if(!recentAt(Sensor.TYPE_GYROSCOPE,now))gyro=Double.NaN;
                 if(!(rotationSeen?recentAt(Sensor.TYPE_ROTATION_VECTOR,now):
                     recentAt(orientationSource(),now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now)))heading=Double.NaN;
             }
-            registered.clear();stamps.clear();gravity=null;magnetic=null;motion.freeze();
+            registered.clear();stamps.clear();gravity=null;magnetic=null;motion.freeze(now);
         }
         private void invalidate(int t){
             switch(t){
@@ -420,7 +420,7 @@ public final class MainActivity extends Activity {
                     if(motion.observedSeconds()==0)return live==this?"Waiting for valid samples…":"No valid movement samples";
                     line(b,"Estimated steps",motion.steps(),"",0);
                     line(b,"Estimated distance",motion.distance(stepLength),"m",1);
-                    line(b,"Cadence",motion.cadence(),"steps/min",0);
+                    line(b,"Cadence",motion.cadence(SystemClock.elapsedRealtimeNanos()),"steps/min",0);
                     line(b,"Movement bouts",motion.bouts(),"",0);
                     line(b,"Observed time",motion.observedSeconds(),"s",1);
                     line(b,"Moving time (estimate)",motion.movingSeconds(),"s",1);
