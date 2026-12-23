@@ -13,7 +13,7 @@ require(permissions.strip()=="package: app.pocketlab","zero exact merged permiss
 manifest=run("aapt2","dump","xmltree",a.apk,"--file","AndroidManifest.xml")
 elements=re.findall(r"(?m)^\s*E: ([^ ]+) ",manifest)
 require(elements==["manifest","uses-sdk","application","activity","intent-filter","action","category"],"only launcher, no service/provider/receiver/permission/features")
-for marker in ("versionCode(0x0101021b)=1",'versionName(0x0101021c)="0.1.0"',"allowBackup(0x01010280)=false",
+for marker in ("versionCode(0x0101021b)=2",'versionName(0x0101021c)="0.1.1"',"allowBackup(0x01010280)=false",
     "debuggable(0x0101000f)=false","fullBackupContent(0x010104eb)=false","usesCleartextTraffic(0x010104ec)=false",
     "dataExtractionRules",'name(0x01010003)=".MainActivity"','name(0x01010003)="android.intent.action.MAIN"',
     'name(0x01010003)="android.intent.category.LAUNCHER"',"exported(0x01010010)=true"):
