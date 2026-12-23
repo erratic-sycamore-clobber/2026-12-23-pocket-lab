@@ -31,22 +31,22 @@ class Parent {
 }
 public class Lifecycle extends Parent {
     enum Tool{MOTION, ORIENTATION, ENVIRONMENT, POWER}
-    class Sensor{}
+    class Sensor{static final int TYPE_GRAVITY=3,TYPE_ACCELEROMETER=4;}
     class Session {
         final long id; final Tool tool; boolean cleared;
         final HashMap<Integer, Sensor> registered=new HashMap<>();
-        int unavailable,batteryReads;
+        int unavailable,batteryReads,tiltSource;
         Session(long id,Tool tool){this.id=id;this.tool=tool;}
         void readBattery(){batteryReads++;}
         void discardLiveInputs(){cleared=true;registered.clear();}
     }
     class Manager {
         HashSet<Session> open=new HashSet<>();
-        int calls,throwAt=-1,falseAt=-1; boolean revokeThrows;
+        int calls,throwAt=-1,falseAt=-1; boolean revokeThrows,refuseAll;
         boolean registerListener(Session s,Sensor sensor,int period,int batch) {
             calls++;
             if(calls==throwAt)throw new IllegalStateException("simulated driver error");
-            if(calls==falseAt)return false;
+            if(refuseAll||calls==falseAt)return false;
             if(batch!=0||period<20000)throw new AssertionError("unapproved acquisition mode");
             open.add(s);return true;
         }
@@ -71,7 +71,10 @@ public class Lifecycle extends Parent {
     long revision;
     double stepLength=.72;
     void refreshActions(){} void renderReading(){}
-    int[] sensorTypes(){return selected==Tool.ENVIRONMENT?new int[]{1,2}:new int[]{1};}
+    int[] sensorTypes(){return selected==Tool.ENVIRONMENT?new int[]{1,2}:
+        selected==Tool.ORIENTATION?new int[]{orientationSource()}:new int[]{1};}
+    boolean has(int t){return available.containsKey(t);}
+    int orientationSource(){return has(Sensor.TYPE_GRAVITY)?Sensor.TYPE_GRAVITY:has(Sensor.TYPE_ACCELEROMETER)?Sensor.TYPE_ACCELEROMETER:0;}
     boolean supported(){return allow;}
     static int checks;
     static void check(boolean result,String label){checks++;if(!result)throw new AssertionError(label);}
@@ -113,6 +116,30 @@ public class Lifecycle extends Parent {
         boolean rejected=false;try{b.stopReading();}catch(IllegalStateException expected){rejected=true;}
         check(rejected&&b.live==null&&b.summary==null&&!b.owns(failedClose)&&failedClose.cleared&&b.ui.outstanding==0,
             "framework release failure fails closed, no success summary");
+        Lifecycle c=new Lifecycle();c.selected=Tool.ORIENTATION;
+        c.available.put(Sensor.TYPE_GRAVITY,c.new Sensor());c.available.put(Sensor.TYPE_ACCELEROMETER,c.new Sensor());
+        c.onResume();c.onWindowFocusChanged(true);c.startReading();
+        check(c.live!=null&&c.live.registered.size()==1&&c.live.registered.containsKey(Sensor.TYPE_GRAVITY)
+            &&c.manager.calls==1,"prefer gravity without redundant accelerometer");
+        c.stopReading();c.manager.falseAt=c.manager.calls+1;c.startReading();
+        check(c.live!=null&&c.live.registered.size()==1&&c.live.registered.containsKey(Sensor.TYPE_ACCELEROMETER)
+            &&c.live.unavailable==1,"gravity registration refusal must try available accelerometer");
+        check(c.live.tiltSource==Sensor.TYPE_ACCELEROMETER,"actual fallback source pinned");
+        Session fallback=c.live;c.stopReading();c.available.remove(Sensor.TYPE_GRAVITY);c.startReading();
+        check(c.live!=null&&c.live.tiltSource==Sensor.TYPE_ACCELEROMETER&&c.live.registered.size()==1,
+            "accelerometer-only orientation remains supported");
+        check(!c.owns(fallback)&&fallback.registered.isEmpty(),"fallback stop revokes all registrations and old session identity");
+        c.discardSession("Cleared");c.available.put(Sensor.TYPE_GRAVITY,c.new Sensor());
+        c.manager.refuseAll=true;int attempts=c.manager.calls;c.startReading();
+        check(c.live==null&&c.manager.calls==attempts+2&&c.manager.open.isEmpty()&&c.ui.outstanding==0,
+            "both candidate sensors refused, no falsely measuring session");
+        c.manager.refuseAll=false;c.available.remove(Sensor.TYPE_ACCELEROMETER);c.manager.falseAt=c.manager.calls+1;
+        attempts=c.manager.calls;c.startReading();
+        check(c.live==null&&c.manager.calls==attempts+1,"no nonexistent accelerometer register after gravity refusal");
+        c.available.put(Sensor.TYPE_ACCELEROMETER,c.new Sensor());c.manager.throwAt=c.manager.calls+1;
+        int before=c.manager.calls;c.startReading();
+        check(c.live==null&&c.manager.open.isEmpty()&&c.manager.calls==before+1,
+            "exception does not try more acquisitions");
         System.out.println("PASS "+checks+" exact-source lifecycle seam checks; Android dispatch NOT RUN.");
     }
 }

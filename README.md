@@ -1,4 +1,4 @@
-# Pocket Lab 0.1.4 (QA source preview)
+# Pocket Lab 0.1.5 (QA source preview)
 
 Native Android instrument toolkit. Android 8 / API 26 minimum, API 35 target;
 no requested permissions, no runtime libraries, no persistence, no Internet.
@@ -37,8 +37,8 @@ Requires the verified local Google API35/platform and build-tools
 35.0.0, OpenJDK 21, Python standard library. No package manager/network fetch.
 Set ANDROID_PLATFORM and ANDROID_TOOLS to verified SDK paths; BUILD_OUT must
 be a nonexistent output directory. Run tools/build.sh.
-Run tools/test_host.sh, python3 -B tools/test_lifecycle.py, and
-python3 -B tools/check_apk.py APK --tools "$ANDROID_TOOLS".
+Run tools/test_host.sh, python3 -B tools/test_lifecycle.py, python3 -B tools/test_orientation_stop.py,
+python3 -B tools/test_source.py, and python3 -B tools/check_apk.py APK --tools "$ANDROID_TOOLS".
 Build twice from independent clean source extraction and compare unsigned
 payload. Current QA artifacts are unsigned; production signing requires an owner-controlled key. Do not treat this as a production release.
 
@@ -66,7 +66,7 @@ variations) is **not** proven by static inspection. No real user data in cloud.
 
 ## Current candidate
 
-Stale rotation readings now yield to a fresh calibrated fallback heading, including Stop. Returning valid rotation readings regain preference. Polite session-status announcements exclude periodic sensor refreshes. Control borders and focus indicators meet measured source-palette contrast targets. 336 local host/source checks passed; exact private QA source rebuilt byte-identically. Physical calibration, TalkBack and Android runtime remain unverified.
+Stale rotation readings now yield to a fresh calibrated fallback heading, including Stop. Returning valid rotation readings regain preference. Polite session-status announcements exclude periodic sensor refreshes. Control borders and focus indicators meet measured source-palette contrast targets. If the preferred gravity sensor refuses registration, use the available accelerometer without registering both. Orientation freshness and final summary use the actual registered source. 348 local host/source checks passed; exact private QA source rebuilt byte-identically. Physical calibration, TalkBack and Android runtime remain unverified.
 
 ## Release gate
 This is not a production release. Synthetic host tests and artifact integrity

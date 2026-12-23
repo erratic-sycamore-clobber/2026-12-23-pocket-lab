@@ -58,6 +58,7 @@ public class OrientationStop {
   final HashMap<Integer,Long> stamps=new HashMap<>();
   float[] gravity,magnetic;
   boolean rotationSeen;
+  int tiltSource=Sensor.TYPE_GRAVITY;
   int magneticAccuracy=SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM,rotationAccuracy;
   double tilt=10,field=20,heading=30,gyro=40;
   double lux,pressure,pressure0,humidity,temp,proximity,range,level,voltage,batteryTemp,current;
@@ -141,6 +142,28 @@ public class OrientationStop {
   Session mismatch=fallbackPair(a,2_000_000_001L);
   mismatch.stamps.put(Sensor.TYPE_MAGNETIC_FIELD,SystemClock.now-700_000_000L);
   check(mismatch.results().contains("Magnetic heading=Unavailable"),"mismatched pair refused");
+  Session alternate=fill(a,false,100_000_000L);
+  alternate.tiltSource=Sensor.TYPE_ACCELEROMETER;
+  alternate.stamps.remove(Sensor.TYPE_GRAVITY);
+  alternate.stamps.put(Sensor.TYPE_ACCELEROMETER,SystemClock.now-100_000_000L);
+  alternate.gravity=new float[]{0,0,9.81f};alternate.magnetic=new float[]{15,30,0};
+  Sensor accelerometer=new Sensor(Sensor.TYPE_ACCELEROMETER);
+  Sensor magnetometer=new Sensor(Sensor.TYPE_MAGNETIC_FIELD);
+  alternate.registered.put(Sensor.TYPE_ACCELEROMETER,accelerometer);
+  alternate.registered.put(Sensor.TYPE_MAGNETIC_FIELD,magnetometer);
+  alternate.onSensorChanged(new SensorEvent(accelerometer,SystemClock.now,2,0,0,9.81f));
+  alternate.onSensorChanged(new SensorEvent(magnetometer,SystemClock.now,2,15,30,0));
+  check(alternate.results().contains("Tilt=0.0")&&fallbackVisible(alternate),
+   "registered accelerometer and fresh magnetic vector give tilt and heading");
+  String alternateBefore=alternate.results();a.stopReading();
+  check(alternateBefore.equals(alternate.results()),"Stop preserves fresh alternate orientation");
+  Session staleAlternate=fill(a,false,100_000_000L);
+  staleAlternate.tiltSource=Sensor.TYPE_ACCELEROMETER;
+  staleAlternate.stamps.put(Sensor.TYPE_ACCELEROMETER,SystemClock.now-2_000_000_001L);
+  check(staleAlternate.results().contains("Tilt=Unavailable")&&staleAlternate.results().contains("Magnetic heading=Unavailable"),
+   "stale alternate not masked by irrelevant fresh gravity timestamp");
+  a.stopReading();check(staleAlternate.results().contains("Tilt=Unavailable")&&staleAlternate.results().contains("Magnetic heading=Unavailable"),
+   "Stop cannot resurrect expired alternate values");
   Session rhythm=walk(a);
   long last=SystemClock.now;
   int steps=rhythm.motion.steps();double distance=rhythm.motion.distance(a.stepLength), observed=rhythm.motion.observedSeconds();
