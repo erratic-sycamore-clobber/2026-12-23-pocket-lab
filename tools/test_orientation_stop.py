@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Execute exact production stop/render/freshness methods with synthetic clock.
+No platform dispatch, sensors or UI claims."""
+from pathlib import Path
+import tempfile,subprocess
+root=Path(__file__).resolve().parents[1]
+src=(root/"src/app/pocketlab/MainActivity.java").read_text()
+def get(signature):
+    first=src.index(signature); brace=src.index("{",first); depth=1; end=brace+1
+    while depth:
+        depth+=(src[end]=="{")-(src[end]=="}");end+=1
+    return src[first:end]
+session="\n".join(get(k) for k in ("void discardLiveInputs()","private boolean recent(int type)","String results()"))
+if "private boolean recentAt(" in src:session+="\n"+get("private boolean recentAt(")
+activity="\n".join(get(k) for k in ("private void stopReading()","private void discardSession(String notice)"))
+stub=r'''
+package app.pocketlab;
+import java.util.*;
+public class OrientationStop {
+ enum Tool {MOTION,ORIENTATION,ENVIRONMENT,POWER}
+ static class Sensor {
+  static final int TYPE_MAGNETIC_FIELD=1,TYPE_GRAVITY=2,TYPE_ROTATION_VECTOR=3,TYPE_GYROSCOPE=4,
+    TYPE_LIGHT=5,TYPE_PRESSURE=6,TYPE_PROXIMITY=7,TYPE_AMBIENT_TEMPERATURE=8,TYPE_RELATIVE_HUMIDITY=9;
+ }
+ static class SystemClock {static long now=10_000_000_000L;static long elapsedRealtimeNanos(){return now;}}
+ static class Handler {void removeCallbacks(Runnable r){}}
+ static class Manager {void unregisterListener(Session s){}}
+ static class Status {void setText(String s){}}
+ final Handler ui=new Handler(); final Runnable ticker=()->{};final Manager manager=new Manager();final Status status=new Status();
+ Session live,summary;long revision;double stepLength=.72;
+ boolean has(int type){return true;}
+ int orientationSource(){return Sensor.TYPE_GRAVITY;}
+ void renderReading(){}void refreshActions(){}
+ void line(StringBuilder b,String label,double value,String units,int places){b.append(label).append("=").append(Double.isFinite(value)?value:"Unavailable").append("\n");}
+ class Session {
+  final Tool tool=Tool.ORIENTATION;
+  final Motion motion=new Motion();
+  final HashMap<Integer,Sensor> registered=new HashMap<>();
+  final HashMap<Integer,Long> stamps=new HashMap<>();
+  float[] gravity,magnetic;
+  boolean rotationSeen;
+  double tilt=10,field=20,heading=30,gyro=40;
+  double lux,pressure,pressure0,humidity,temp,proximity,range,level,voltage,batteryTemp,current;
+ SESSION
+ }
+ ACTIVITY
+ static int checks;
+ static void check(boolean ok,String label){checks++;if(!ok)throw new AssertionError(label);}
+ static Session fill(OrientationStop a,boolean rotation,long age){
+  Session s=a.new Session();a.live=s;s.rotationSeen=rotation;
+  for(int t=1;t<=4;t++)s.stamps.put(t,SystemClock.now-age);
+  s.gravity=new float[]{1};s.magnetic=new float[]{2};
+  return s;
+ }
+ public static void main(String[] args){
+  OrientationStop a=new OrientationStop();
+  for(boolean rotation:new boolean[]{true,false}){
+   Session stale=fill(a,rotation,2_000_000_001L);
+   String before=stale.results();
+   check(!before.contains("10.0")&&!before.contains("20.0")&&!before.contains("30.0")&&!before.contains("40.0"),"live stale unavailable");
+   a.stopReading();
+   check(before.equals(stale.results()),"Stop must not resurrect stale orientation values, rotation="+rotation);
+   check(stale.stamps.isEmpty()&&stale.gravity==null&&stale.magnetic==null,"Stop retains no timestamps or vectors");
+   Session fresh=fill(a,rotation,2_000_000_000L);
+   before=fresh.results();a.stopReading();
+   check(before.equals(fresh.results())&&before.contains("30.0"),"boundary-fresh values retained");
+   SystemClock.now+=3_000_000_000L;
+   check(before.equals(fresh.results()),"stopped summary frozen");
+  }
+  Session mixed=fill(a,false,100_000_000L);mixed.stamps.remove(Sensor.TYPE_MAGNETIC_FIELD);
+  String before=mixed.results();a.stopReading();
+  check(before.equals(mixed.results())&&!before.contains("30.0")&&!before.contains("20.0")&&before.contains("10.0"),"missing fallback input cannot resurrect heading");
+  a.discardSession("Cleared");check(a.live==null&&a.summary==null,"clear discards summary");
+  System.out.println("PASS "+checks+" exact-source orientation stop/freshness checks; no Android runtime.");
+ }
+}
+'''
+with tempfile.TemporaryDirectory() as tmp:
+ f=Path(tmp)/"OrientationStop.java";f.write_text(stub.replace("SESSION",session).replace("ACTIVITY",activity))
+ inputs=[str(root/"src/app/pocketlab"/n) for n in ("Motion.java","Measurements.java")]
+ subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-encoding","UTF-8","-d",tmp,str(f),*inputs],check=True)
+ subprocess.run(["java","-cp",tmp,"app.pocketlab.OrientationStop"],check=True)

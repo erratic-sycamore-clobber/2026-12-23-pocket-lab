@@ -285,7 +285,18 @@ public final class MainActivity extends Activity {
         int magneticAccuracy=SensorManager.SENSOR_STATUS_UNRELIABLE,rotationAccuracy=SensorManager.SENSOR_STATUS_UNRELIABLE;
         boolean rotationSeen;
         Session(long id,Tool tool){this.id=id;this.tool=tool;}
-        void discardLiveInputs(){registered.clear();stamps.clear();gravity=null;magnetic=null;motion.freeze();}
+        void discardLiveInputs(){
+            // Do not turn stale live orientation values into apparently valid stopped results.
+            if(tool==Tool.ORIENTATION){
+                long now=SystemClock.elapsedRealtimeNanos();
+                if(!recentAt(orientationSource(),now))tilt=Double.NaN;
+                if(!recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))field=Double.NaN;
+                if(!recentAt(Sensor.TYPE_GYROSCOPE,now))gyro=Double.NaN;
+                if(!(rotationSeen?recentAt(Sensor.TYPE_ROTATION_VECTOR,now):
+                    recentAt(orientationSource(),now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now)))heading=Double.NaN;
+            }
+            registered.clear();stamps.clear();gravity=null;magnetic=null;motion.freeze();
+        }
         private void invalidate(int t){
             switch(t){
                 case Sensor.TYPE_LIGHT:lux=Double.NaN;break;
@@ -396,9 +407,11 @@ public final class MainActivity extends Activity {
             }catch(RuntimeException ignored){level=voltage=batteryTemp=current=Double.NaN;}
         }
         private boolean recent(int type){
-            if(live!=this)return true;  // stopped summary reports its last accepted values
+            return live!=this||recentAt(type,SystemClock.elapsedRealtimeNanos());
+        }
+        private boolean recentAt(int type,long now){
             Long t=stamps.get(type);
-            return t!=null&&SystemClock.elapsedRealtimeNanos()-t<=2_000_000_000L;
+            return t!=null&&now>=t&&now-t<=2_000_000_000L;
         }
         String results(){
             StringBuilder b=new StringBuilder();
