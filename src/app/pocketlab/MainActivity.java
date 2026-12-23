@@ -237,8 +237,19 @@ public final class MainActivity extends Activity {
             else for(int t:sensorTypes()){
                 Sensor s=available.get(t);if(s==null)continue;
                 int period=selected==Tool.ENVIRONMENT?200_000:20_000;
-                if(manager.registerListener(next,s,period,0)) {next.registered.put(t,s);attached++;}
-                else next.unavailable++;
+                while(s!=null){
+                    if(manager.registerListener(next,s,period,0)){
+                        next.registered.put(t,s);attached++;
+                        if(selected==Tool.ORIENTATION&&(t==Sensor.TYPE_GRAVITY||t==Sensor.TYPE_ACCELEROMETER))
+                            next.tiltSource=t;
+                        break;
+                    }
+                    next.unavailable++;
+                    // Gravity is preferred, but an explicit refusal need not disable tilt.
+                    // Never register both sources; exceptions still revoke the entire session.
+                    if(selected!=Tool.ORIENTATION||t!=Sensor.TYPE_GRAVITY)break;
+                    t=Sensor.TYPE_ACCELEROMETER;s=available.get(t);
+                }
             }
         }catch(RuntimeException e){
             discardSession("Unable to start safely");return;
@@ -283,7 +294,7 @@ public final class MainActivity extends Activity {
         final Motion motion=new Motion();
         final HashMap<Integer,Sensor> registered=new HashMap<>();
         final HashMap<Integer,Long> stamps=new HashMap<>();
-        int unavailable;
+        int unavailable,tiltSource;
         double lux=Double.NaN,pressure=Double.NaN,pressure0=Double.NaN,humidity=Double.NaN,temp=Double.NaN,
             proximity=Double.NaN,range=Double.NaN,gyro=Double.NaN,field=Double.NaN,tilt=Double.NaN,heading=Double.NaN,
             level=Double.NaN,voltage=Double.NaN,batteryTemp=Double.NaN,current=Double.NaN;
@@ -296,11 +307,11 @@ public final class MainActivity extends Activity {
             long now=SystemClock.elapsedRealtimeNanos();
             if(tool==Tool.ORIENTATION){
                 refreshHeadingSource(now);
-                if(!recentAt(orientationSource(),now))tilt=Double.NaN;
+                if(!recentAt(tiltSource,now))tilt=Double.NaN;
                 if(!recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))field=Double.NaN;
                 if(!recentAt(Sensor.TYPE_GYROSCOPE,now))gyro=Double.NaN;
                 if(!(rotationSeen?recentAt(Sensor.TYPE_ROTATION_VECTOR,now):
-                    recentAt(orientationSource(),now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now)))heading=Double.NaN;
+                    recentAt(tiltSource,now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now)))heading=Double.NaN;
             }
             registered.clear();stamps.clear();gravity=null;magnetic=null;motion.freeze(now);
         }
@@ -377,14 +388,14 @@ public final class MainActivity extends Activity {
             // A vanished preferred stream must not suppress a fresh calibrated fallback.
             if(rotationSeen&&!recentAt(Sensor.TYPE_ROTATION_VECTOR,now)){
                 rotationSeen=false;heading=Double.NaN;
-                if(recentAt(orientationSource(),now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))
+                if(recentAt(tiltSource,now)&&recentAt(Sensor.TYPE_MAGNETIC_FIELD,now))
                     fallbackHeading();
             }
         }
         private void fallbackHeading(){
             if(rotationSeen)return;
             heading=Double.NaN;
-            Long g=stamps.get(orientationSource()),m=stamps.get(Sensor.TYPE_MAGNETIC_FIELD);
+            Long g=stamps.get(tiltSource),m=stamps.get(Sensor.TYPE_MAGNETIC_FIELD);
             if(gravity==null||magnetic==null||g==null||m==null||Math.abs(g-m)>500_000_000L||
                 magneticAccuracy<SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)return;
             float[] matrix=new float[9];
@@ -445,8 +456,8 @@ public final class MainActivity extends Activity {
                     break;
                 case ORIENTATION:
                     if(live==this)refreshHeadingSource(SystemClock.elapsedRealtimeNanos());
-                    if(orientationSource()!=0)line(b,"Tilt",recent(orientationSource())?tilt:Double.NaN,"°",1);
-                    if(has(Sensor.TYPE_ROTATION_VECTOR)||orientationSource()!=0&&has(Sensor.TYPE_MAGNETIC_FIELD))line(b,"Magnetic heading",(rotationSeen?recent(Sensor.TYPE_ROTATION_VECTOR):recent(orientationSource())&&recent(Sensor.TYPE_MAGNETIC_FIELD))?heading:Double.NaN,"°",0);
+                    if(orientationSource()!=0)line(b,"Tilt",recent(tiltSource)?tilt:Double.NaN,"°",1);
+                    if(has(Sensor.TYPE_ROTATION_VECTOR)||orientationSource()!=0&&has(Sensor.TYPE_MAGNETIC_FIELD))line(b,"Magnetic heading",(rotationSeen?recent(Sensor.TYPE_ROTATION_VECTOR):recent(tiltSource)&&recent(Sensor.TYPE_MAGNETIC_FIELD))?heading:Double.NaN,"°",0);
                     if(has(Sensor.TYPE_MAGNETIC_FIELD))line(b,"Magnetic field",recent(Sensor.TYPE_MAGNETIC_FIELD)?field:Double.NaN,"µT",1);
                     if(has(Sensor.TYPE_GYROSCOPE))line(b,"Rotation speed",recent(Sensor.TYPE_GYROSCOPE)?gyro:Double.NaN,"°/s",1);
                     break;

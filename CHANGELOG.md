@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — QA, 2026-12-23 UTC
+- Fall back to accelerometer when gravity registration is explicitly refused; no duplicate acquisition.
+- Use actual registered tilt source for freshness, calibrated heading and Stop; 348 host/source checks passed. Physical testing pending.
+
 ## 0.1.4 — QA, 2026-12-23
 - Polite session status, no periodic sensor announcements; clearer control and focus contrast.
 - 336 local host/source checks; physical accessibility and calibration pending.
