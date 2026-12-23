@@ -11,6 +11,7 @@ final class Motion {
     private boolean active,abovePeak,frozen;
     private static final double NS=1e9;
     private static final long MAX_GAP=250_000_000L;
+    private static final long MAX_BEAT_INTERVAL=1_300_000_000L;
     boolean accept(long t,double x,double y,double z) {
         double mag=Measurements.magnitude(x,y,z);
         if(frozen || t<=0 || t<=previous || !Measurements.finite(mag) || mag>80) return false;
@@ -38,7 +39,7 @@ final class Motion {
         }
         if(active) moving+=dt;
         double pulse=mag-magBase;
-        if(lastPeak>0 && t-lastPeak>1_300_000_000L){
+        if(lastPeak>0 && t-lastPeak>MAX_BEAT_INTERVAL){
             chain=0;lastPeak=0;cadence=Double.NaN;
         }
         if(!abovePeak && pulse>=1.05) {
@@ -48,7 +49,7 @@ final class Motion {
             } else {
                 long interval=t-lastPeak;
                 if(interval>=280_000_000L) {
-                    if(interval<=1_300_000_000L) {
+                    if(interval<=MAX_BEAT_INTERVAL) {
                         int next=chain+1;
                         double instant=60*NS/interval;
                         if(chain>=2 && Measurements.finite(cadence) &&
@@ -69,7 +70,8 @@ final class Motion {
         } else if(pulse<.25) abovePeak=false;
         return true;
     }
-    void freeze(){
+    void freeze(long now){
+        cadence=cadence(now); // snapshot before pruning timing inputs
         frozen=true;previous=epoch=lastPeak=0;gx=gy=gz=magBase=envelope=above=below=0;
         active=abovePeak=false;
     }
@@ -79,6 +81,14 @@ final class Motion {
     double movingSeconds(){ return moving; }
     double rms(){ return observed>0?Math.sqrt(energy/observed):Double.NaN; }
     double peak(){ return observed>0?peak:Double.NaN; }
-    double cadence(){ return chain>=3?cadence:Double.NaN; }
+    double cadence(long now){
+        if(chain<3)return Double.NaN;
+        if(frozen)return cadence;
+        // Both observation continuity and rhythmic peak freshness matter.
+        // Check positive ordered timestamps before subtracting.
+        if(previous<=0||lastPeak<=0||now<previous||now<lastPeak||
+                now-previous>MAX_GAP||now-lastPeak>MAX_BEAT_INTERVAL)return Double.NaN;
+        return cadence;
+    }
     double distance(double stepLength){ return Measurements.finite(stepLength)&&stepLength>=.2&&stepLength<=2?stepLength*steps:Double.NaN; }
 }

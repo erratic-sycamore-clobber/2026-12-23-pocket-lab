@@ -33,13 +33,22 @@ public final class CoreTest {
         check(walk.steps()>=54&&walk.steps()<=59,"known 2Hz synthetic step rhythm");
         check(walk.bouts()==1,"sustained movement one episode");
         check(walk.movingSeconds()>25,"sustained motion time");
-        near(120,walk.cadence(),2,"cadence");
+        near(120,walk.cadence(31*NS-20_000_000L),2,"cadence");
         near(walk.steps()*.72,walk.distance(.72),1e-9,"distance multiplication");
         int counted=walk.steps();double observedBeforeFreeze=walk.observedSeconds();
-        walk.freeze();
+        walk.freeze(31*NS-20_000_000L);
         check(!walk.accept(99*NS,0,0,9.81),"frozen summary refuses samples");
         check(walk.steps()==counted&&walk.observedSeconds()==observedBeforeFreeze,"freeze retains only derived summary");
         check(Double.isNaN(walk.distance(0))&&Double.isNaN(walk.distance(3)),"invalid step length is unavailable");
+        Motion stalled=new Motion();
+        feed(stalled,30,50,2,2.6,0,0,9.81);
+        long last=31*NS-20_000_000L;
+        check(Double.isFinite(stalled.cadence(last)),"cadence fresh after valid reading");
+        check(!stalled.accept(last+300_000_000L,Double.NaN,0,0),"invalid input not accepted");
+        check(Double.isNaN(stalled.cadence(last+300_000_000L)),"invalid input cannot refresh cadence");
+        int oldSteps=stalled.steps();
+        check(stalled.accept(last+400_000_000L,0,0,9.81)&&Double.isNaN(stalled.cadence(last+400_000_000L)),"valid gap resets rhythm");
+        check(stalled.steps()==oldSteps,"gap preserves historical count");
         Motion walk25=new Motion();
         feed(walk25,30,25,2,2.6,9.81,0,0);
         check(Math.abs(walk.steps()-walk25.steps())<=1,"sample-rate and orientation stability");
@@ -89,7 +98,7 @@ public final class CoreTest {
             Motion periodic=new Motion();
             feed(periodic,30,hz,rhythm,2.6,axis[0],axis[1],axis[2]);
             check(Math.abs(periodic.steps()-29*rhythm)<=3,"oracle periodic steps "+hz+" Hz / "+rhythm+" cadence; got "+periodic.steps());
-            check(Math.abs(periodic.cadence()-60*rhythm)<=5,"oracle periodic cadence");
+            check(Math.abs(periodic.cadence(NS+(long)((double)(30*hz-1)*NS/hz))-60*rhythm)<=5,"oracle periodic cadence");
             check(periodic.movingSeconds()>=0&&periodic.movingSeconds()<=periodic.observedSeconds(),"time partition");
         }
         Motion rotated=new Motion();

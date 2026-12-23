@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute exact production stop/render/freshness methods with synthetic clock.
+"""Execute exact production session stop/render/freshness methods with synthetic clock.
 No platform dispatch, sensors or UI claims."""
 from pathlib import Path
 import tempfile,subprocess
@@ -33,7 +33,8 @@ public class OrientationStop {
  void renderReading(){}void refreshActions(){}
  void line(StringBuilder b,String label,double value,String units,int places){b.append(label).append("=").append(Double.isFinite(value)?value:"Unavailable").append("\n");}
  class Session {
-  final Tool tool=Tool.ORIENTATION;
+  final Tool tool;
+  Session(Tool tool){this.tool=tool;}
   final Motion motion=new Motion();
   final HashMap<Integer,Sensor> registered=new HashMap<>();
   final HashMap<Integer,Long> stamps=new HashMap<>();
@@ -47,9 +48,15 @@ public class OrientationStop {
  static int checks;
  static void check(boolean ok,String label){checks++;if(!ok)throw new AssertionError(label);}
  static Session fill(OrientationStop a,boolean rotation,long age){
-  Session s=a.new Session();a.live=s;s.rotationSeen=rotation;
+  Session s=a.new Session(Tool.ORIENTATION);a.live=s;s.rotationSeen=rotation;
   for(int t=1;t<=4;t++)s.stamps.put(t,SystemClock.now-age);
   s.gravity=new float[]{1};s.magnetic=new float[]{2};
+  return s;
+ }
+ static Session walk(OrientationStop a){
+  Session s=a.new Session(Tool.MOTION);a.live=s;
+  for(int i=0;i<1500;i++)s.motion.accept(1_000_000_000L+i*20_000_000L,0,0,9.81+2.6*Math.sin(2*Math.PI*2*i/50));
+  SystemClock.now=1_000_000_000L+1499*20_000_000L;
   return s;
  }
  public static void main(String[] args){
@@ -71,7 +78,31 @@ public class OrientationStop {
   String before=mixed.results();a.stopReading();
   check(before.equals(mixed.results())&&!before.contains("30.0")&&!before.contains("20.0")&&before.contains("10.0"),"missing fallback input cannot resurrect heading");
   a.discardSession("Cleared");check(a.live==null&&a.summary==null,"clear discards summary");
-  System.out.println("PASS "+checks+" exact-source orientation stop/freshness checks; no Android runtime.");
+  Session rhythm=walk(a);
+  long last=SystemClock.now;
+  int steps=rhythm.motion.steps();double distance=rhythm.motion.distance(a.stepLength), observed=rhythm.motion.observedSeconds();
+  check(rhythm.results().contains("Cadence=120.0"),"live cadence established");
+  SystemClock.now=last+250_000_000L;
+  check(!rhythm.results().contains("Cadence=Unavailable"),"cadence fresh at observation boundary");
+  SystemClock.now++;
+  check(rhythm.results().contains("Cadence=Unavailable"),"live cadence must expire if accepted samples stop");
+  check(rhythm.motion.steps()==steps&&rhythm.motion.distance(a.stepLength)==distance&&rhythm.motion.observedSeconds()==observed,"historical totals unchanged during stall");
+  a.stopReading();
+  check(rhythm.results().contains("Cadence=Unavailable"),"stale cadence cannot reappear on stop");
+  check(rhythm.motion.steps()==steps&&rhythm.motion.distance(a.stepLength)==distance,"stopped totals retained");
+  rhythm=walk(a);last=SystemClock.now;
+  SystemClock.now=last-1;
+  check(rhythm.results().contains("Cadence=Unavailable"),"regressed clock unavailable");
+  SystemClock.now=Long.MIN_VALUE;
+  check(rhythm.results().contains("Cadence=Unavailable"),"overflow-range clock unavailable");
+  SystemClock.now=Long.MAX_VALUE;
+  check(rhythm.results().contains("Cadence=Unavailable"),"far-future clock unavailable");
+  SystemClock.now=last;
+  check(!rhythm.results().contains("Cadence=Unavailable"),"fresh cadence restored at valid clock");
+  a.stopReading();String frozen=rhythm.results();SystemClock.now=Long.MAX_VALUE;
+  check(frozen.equals(rhythm.results())&&!frozen.contains("Cadence=Unavailable"),"fresh cadence recorded in stopped summary, not refreshed");
+  a.discardSession("Cleared");check(a.live==null&&a.summary==null,"movement clear discards all results");
+  System.out.println("PASS "+checks+" exact-source orientation and movement stop/freshness checks; no Android runtime.");
  }
 }
 '''
