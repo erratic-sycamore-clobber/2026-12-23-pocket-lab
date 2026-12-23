@@ -10,7 +10,7 @@ def get(signature):
     while depth:
         depth+=(src[end]=="{")-(src[end]=="}");end+=1
     return src[first:end]
-session="\n".join(get(k) for k in ("void discardLiveInputs()","private boolean recent(int type)","String results()","private void fallbackHeading()","private void updateHeading(","private void invalidate(","@Override public void onSensorChanged("))
+session="\n".join(get(k) for k in ("void discardLiveInputs()","private boolean recent(int type)","String results()","private void fallbackHeading()","private void updateHeading(","private void invalidate(","@Override public void onSensorChanged(","@Override public void onAccuracyChanged("))
 if "private boolean recentAt(" in src:session+="\n"+get("private boolean recentAt(")
 if "private void refreshHeadingSource(" in src:session+="\n"+get("private void refreshHeadingSource(")
 activity="\n".join(get(k) for k in ("private void stopReading()","private void discardSession(String notice)"))
@@ -164,6 +164,50 @@ public class OrientationStop {
    "stale alternate not masked by irrelevant fresh gravity timestamp");
   a.stopReading();check(staleAlternate.results().contains("Tilt=Unavailable")&&staleAlternate.results().contains("Magnetic heading=Unavailable"),
    "Stop cannot resurrect expired alternate values");
+  // Accuracy notifications describe sensor state, not a fresh calibrated sample.
+  Session calibration=a.new Session(Tool.ORIENTATION);a.live=calibration;
+  Sensor gravitySensor=new Sensor(Sensor.TYPE_GRAVITY);
+  Sensor magneticSensor=new Sensor(Sensor.TYPE_MAGNETIC_FIELD);
+  calibration.registered.put(Sensor.TYPE_GRAVITY,gravitySensor);
+  calibration.registered.put(Sensor.TYPE_MAGNETIC_FIELD,magneticSensor);
+  calibration.onSensorChanged(new SensorEvent(gravitySensor,SystemClock.now,2,0,0,9.81f));
+  calibration.onSensorChanged(new SensorEvent(magneticSensor,SystemClock.now,0,15,30,0));
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"unreliable sample not used");
+  calibration.onAccuracyChanged(magneticSensor,2);
+  check(calibration.results().contains("Magnetic heading=Unavailable"),
+   "accuracy improvement without new sample must not retroactively calibrate unreliable vector");
+  SystemClock.now+=20_000_000L;
+  calibration.onSensorChanged(new SensorEvent(magneticSensor,SystemClock.now,2,15,30,0));
+  check(fallbackVisible(calibration),"fresh medium sample establishes heading");
+  calibration.onAccuracyChanged(magneticSensor,0);
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"accuracy downgrade immediately revokes heading");
+  calibration.onAccuracyChanged(magneticSensor,3);
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"accuracy recovery alone cannot resurrect revoked heading");
+  calibration.onAccuracyChanged(new Sensor(Sensor.TYPE_MAGNETIC_FIELD),3);
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"foreign sensor notification ignored");
+  SystemClock.now+=20_000_000L;
+  calibration.onSensorChanged(new SensorEvent(magneticSensor,SystemClock.now,3,15,30,0));
+  check(fallbackVisible(calibration),"fresh calibrated sample restores heading");
+  Sensor rotationSensor=new Sensor(Sensor.TYPE_ROTATION_VECTOR);
+  calibration.registered.put(Sensor.TYPE_ROTATION_VECTOR,rotationSensor);
+  calibration.onSensorChanged(new SensorEvent(rotationSensor,SystemClock.now,2,0,0,0,1));
+  check(calibration.rotationSeen&&Math.abs(calibration.heading-45)<.0001,"fresh preferred rotation wins");
+  calibration.onAccuracyChanged(rotationSensor,0);
+  check(!calibration.rotationSeen&&fallbackVisible(calibration),"rotation downgrade falls back to calibrated magnetic pair");
+  calibration.onAccuracyChanged(rotationSensor,3);
+  check(!calibration.rotationSeen&&fallbackVisible(calibration),"rotation upgrade without event never reselects old vector");
+  SystemClock.now+=20_000_000L;
+  calibration.onSensorChanged(new SensorEvent(rotationSensor,SystemClock.now,3,0,0,0,1));
+  check(calibration.rotationSeen&&Math.abs(calibration.heading-45)<.0001,"fresh rotation accuracy restores preference");
+  calibration.onAccuracyChanged(magneticSensor,1);
+  check(calibration.rotationSeen&&Math.abs(calibration.heading-45)<.0001,"magnetic downgrade does not replace valid preferred rotation");
+  calibration.onAccuracyChanged(rotationSensor,0);
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"no fallback from revoked magnetic vector");
+  calibration.onAccuracyChanged(magneticSensor,2);
+  a.stopReading();
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"Stop cannot freeze re-promoted old vector");
+  calibration.onAccuracyChanged(magneticSensor,3);
+  check(calibration.results().contains("Magnetic heading=Unavailable"),"revoked session ignores accuracy notifications");
   Session rhythm=walk(a);
   long last=SystemClock.now;
   int steps=rhythm.motion.steps();double distance=rhythm.motion.distance(a.stepLength), observed=rhythm.motion.observedSeconds();
@@ -193,7 +237,7 @@ public class OrientationStop {
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
- f=Path(tmp)/"OrientationStop.java";f.write_text(stub.replace("SESSION",session.replace("@Override public void onSensorChanged(","public void onSensorChanged(")).replace("ACTIVITY",activity))
+ f=Path(tmp)/"OrientationStop.java";f.write_text(stub.replace("SESSION",session.replace("@Override public void onSensorChanged(","public void onSensorChanged(").replace("@Override public void onAccuracyChanged(","public void onAccuracyChanged(")).replace("ACTIVITY",activity))
  inputs=[str(root/"src/app/pocketlab"/n) for n in ("Motion.java","Measurements.java","SampleGate.java")]
  subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-encoding","UTF-8","-d",tmp,str(f),*inputs],check=True)
  subprocess.run(["java","-cp",tmp,"app.pocketlab.OrientationStop"],check=True)

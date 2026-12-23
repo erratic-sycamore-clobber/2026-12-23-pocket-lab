@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 — QA, 2026-12-23 UTC
+- Do not revalidate a stale magnetic sample using an accuracy notification alone.
+- 363 local checks passed; physical calibration remains unverified.
+
 ## 0.1.5 — QA, 2026-12-23 UTC
 - Fall back to accelerometer when gravity registration is explicitly refused; no duplicate acquisition.
 - Use actual registered tilt source for freshness, calibrated heading and Stop; 348 host/source checks passed. Physical testing pending.
