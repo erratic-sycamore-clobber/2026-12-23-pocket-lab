@@ -1,4 +1,4 @@
-# Pocket Lab 0.1.0 (QA source preview)
+# Pocket Lab 0.1.3 (QA source preview)
 
 Native Android instrument toolkit. Android 8 / API 26 minimum, API 35 target;
 no requested permissions, no runtime libraries, no persistence, no Internet.
@@ -40,9 +40,7 @@ be a nonexistent output directory. Run tools/build.sh.
 Run tools/test_host.sh, python3 -B tools/test_lifecycle.py, and
 python3 -B tools/check_apk.py APK --tools "$ANDROID_TOOLS".
 Build twice from independent clean source extraction and compare unsigned
-payload. QA signing occurs separately with a throwaway key (destroyed, never
-uploaded). Do not install as production/daily reliance or assume updates from
-the QA signer.
+payload. Current QA artifacts are unsigned; production signing requires an owner-controlled key. Do not treat this as a production release.
 
 ## Privacy boundary and evidence
 Explicit foreground session only; one tool's sensors; requested maximum
@@ -65,6 +63,10 @@ requests OS screenshot/recents and current content-capture protection; ordinary
 autofill/content capture descendants excluded; authorized accessibility/OS/root
 may still read the displayed values. Android security behavior (including OEM
 variations) is **not** proven by static inspection. No real user data in cloud.
+
+## Current candidate
+
+Stale rotation readings now yield to a fresh calibrated fallback heading, including Stop. Returning valid rotation readings regain preference. 322 local host/source checks passed; two unsigned builds were byte-identical. Physical calibration and Android runtime remain unverified.
 
 ## Release gate
 This is not a production release. Synthetic host tests and artifact integrity
