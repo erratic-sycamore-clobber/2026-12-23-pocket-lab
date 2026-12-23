@@ -25,7 +25,7 @@ def lum(hexval):
     return sum(c*w for c,w in zip(([v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]),(.2126,.7152,.0722)))
 def ratio(a,b):
     low,high=sorted((lum(a),lum(b)));return (high+.05)/(low+.05)
-names=("paper","panel","ink","muted","accent","onAccent")
+names=("paper","panel","ink","muted","accent","onAccent","border")
 palette={}
 for n in names:
     m=re.search(n+r"=dark\?0x([a-f0-9]{8}):(0x([a-f0-9]{8})|Color.WHITE)",source)
@@ -34,4 +34,29 @@ for n in names:
 for theme in range(2):
     for fg,bg in (("ink","paper"),("ink","panel"),("muted","paper"),("muted","panel"),("accent","paper"),("accent","panel"),("onAccent","accent")):
         r=ratio(palette[fg][theme],palette[bg][theme]);check(r>=4.5,f"palette {fg}/{bg} contrast {r:.2f}")
-print(f"PASS {checks} focused source checks including WCAG palette contrast. Physical UI NOT RUN.")
+# Accessibility status and control affordances. Source and independent color
+# arithmetic only; actual Android state drawing and announcements need a device.
+failures=[]
+def accessibility(condition,label):
+    global checks
+    checks+=1
+    if not condition:failures.append(label)
+accessibility(source.count("setAccessibilityLiveRegion(")==1 and
+    "status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)" in source,
+    "only session status is a polite live region")
+ticker=source[source.index("private final Runnable ticker="):source.index("@Override protected void onCreate(")]
+reading=source[source.index("private void renderReading("):source.index("private String number(")]
+accessibility("announceForAccessibility(" not in source and "status." not in ticker+reading,
+    "periodic rendering never announces or updates session status")
+paint=source[source.index("private void paintButton("):source.index("private void buildUi(")]
+focused="states.addState(new int[]{android.R.attr.state_focused},rounded(fill,highlighted?onAccent:accent,3))"
+normal="states.addState(new int[0],rounded(fill,highlighted?0:border))"
+accessibility(focused in paint and normal in paint and paint.index(focused)<paint.index(normal) and
+    "ColorStateList.valueOf(0x33888888),states,null" in paint,
+    "explicit thicker focus border before ordinary fallback, inside button ripple")
+for theme,theme_name in enumerate(("dark","light")):
+    for fg,bg in (("border","panel"),("border","paper"),("accent","panel"),("accent","paper"),("onAccent","accent")):
+        r=ratio(palette[fg][theme],palette[bg][theme])
+        accessibility(r>=3,f"{theme_name} control {fg}/{bg} contrast {r:.2f}:1 below 3:1")
+if failures:raise SystemExit("FAIL "+"; ".join(failures))
+print(f"PASS {checks} focused source checks including text/control contrast and status/focus intent. Physical UI NOT RUN.")

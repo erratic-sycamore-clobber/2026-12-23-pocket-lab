@@ -90,7 +90,7 @@ public final class MainActivity extends Activity {
         paper=dark?0xff101b1c:0xfff5f7f3; panel=dark?0xff213133:0xffe6eee8;
         ink=dark?0xfff1f8f5:0xff172c2a; muted=dark?0xffb8cdc5:0xff465f59;
         accent=dark?0xffb9f3dc:0xff215e4c; onAccent=dark?0xff10251f:Color.WHITE;
-        border=dark?0xff55716b:0xff9ab4a9;
+        border=dark?0xff78958c:0xff607f73;
         getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);
         getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
@@ -101,9 +101,10 @@ public final class MainActivity extends Activity {
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         return t;
     }
-    private GradientDrawable rounded(int fill,int stroke){
+    private GradientDrawable rounded(int fill,int stroke){return rounded(fill,stroke,1);}
+    private GradientDrawable rounded(int fill,int stroke,int strokeDp){
         GradientDrawable d=new GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(14));
-        if(stroke!=0)d.setStroke(dp(1),stroke);return d;
+        if(stroke!=0)d.setStroke(dp(strokeDp),stroke);return d;
     }
     private LinearLayout column(){
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;
@@ -117,8 +118,11 @@ public final class MainActivity extends Activity {
     private void paintButton(Button b,boolean highlighted){
         if(b==null)return;
         int fill=highlighted?accent:panel, foreground=highlighted?onAccent:ink;
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused},rounded(fill,highlighted?onAccent:accent,3));
+        states.addState(new int[0],rounded(fill,highlighted?0:border));
         android.graphics.drawable.RippleDrawable ripple=new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x33888888),rounded(fill,highlighted?0:border),null);
+            android.content.res.ColorStateList.valueOf(0x33888888),states,null);
         b.setBackground(ripple);b.setTextColor(foreground);b.setAlpha(b.isEnabled()?1f:.6f);
         b.setPadding(dp(12),dp(12),dp(12),dp(12));
     }
@@ -154,7 +158,9 @@ public final class MainActivity extends Activity {
         }
         space(page,16);card=column();card.setPadding(dp(18),dp(18),dp(18),dp(18));card.setBackground(rounded(panel,0));page.addView(card);
         title=text("",23,ink,true);if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);card.addView(title);space(card,8);
-        status=text("",15,accent,true);card.addView(status);
+        status=text("",15,accent,true);
+        // Announce explicit session transitions, never the periodically refreshed readings.
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);card.addView(status);
         capability=text("",14,muted,false);card.addView(capability);space(card,14);
         // Controls precede the expanding metric list: stopping never depends on scrolling past results.
         startStop=button("Start session",()->{if(live!=null)stopReading();else startReading();});card.addView(startStop);
