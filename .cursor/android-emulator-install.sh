@@ -110,8 +110,21 @@ SDK_PKGS=(
 )
 
 sdk_start=$SECONDS
-yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
-sdkmanager --sdk_root="$ANDROID_HOME" "${SDK_PKGS[@]}"
+sdk_ready=1
+[ -x "$ANDROID_HOME/platform-tools/adb" ] || sdk_ready=0
+[ -x "$ANDROID_HOME/emulator/emulator" ] || sdk_ready=0
+[ -d "$ANDROID_HOME/platforms/android-36" ] || sdk_ready=0
+[ -d "$ANDROID_HOME/platforms/android-37.2" ] || sdk_ready=0
+[ -d "$ANDROID_HOME/build-tools/36.0.0" ] || sdk_ready=0
+[ -d "$ANDROID_HOME/build-tools/37.0.0" ] || sdk_ready=0
+[ -d "$ANDROID_HOME/system-images/android-36/google_apis_playstore/x86_64" ] || sdk_ready=0
+[ -d "$ANDROID_HOME/system-images/android-37.2/google_apis_playstore/x86_64" ] || sdk_ready=0
+if [ "$sdk_ready" = 0 ]; then
+  yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+  sdkmanager --sdk_root="$ANDROID_HOME" "${SDK_PKGS[@]}"
+else
+  echo "SKIP: sdk packages already present"
+fi
 log_stage "sdk packages seconds=$((SECONDS - sdk_start))"
 
 test -d "$ANDROID_HOME/system-images/android-36/google_apis_playstore/x86_64"
