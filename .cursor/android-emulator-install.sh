@@ -37,6 +37,7 @@ log_stage "begin install repo=$REPO_ROOT"
 # OS packages
 APT_MARK="/var/lib/android-emulator-baseline/apt.done"
 if [ ! -f "$APT_MARK" ]; then
+  sudo mkdir -p "$(dirname "$APT_MARK")"
   sudo apt-get update
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates curl unzip git openjdk-21-jdk-headless python3 python3-pil \
