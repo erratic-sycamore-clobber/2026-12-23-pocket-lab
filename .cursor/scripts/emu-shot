@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# emu-shot SERIAL OUT.png — capture and reject black or uniform frames.
+set -euo pipefail
+if [ -f /etc/profile.d/android-sdk.sh ]; then . /etc/profile.d/android-sdk.sh; fi
+serial="${1:?serial}"
+out="${2:?output.png}"
+mkdir -p "$(dirname "$out")"
+tmp=$(mktemp --suffix=.png)
+trap 'rm -f "$tmp"' EXIT
+for attempt in 1 2 3; do
+  if [ "$attempt" -gt 1 ]; then
+    adb -s "$serial" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    adb -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    sleep 2
+  fi
+  timeout 20 adb -s "$serial" exec-out screencap -p >"$tmp" || true
+  result=0
+  python3 - "$tmp" <<'PY' || result=$?
+import sys
+try:
+    from PIL import Image, ImageStat
+except Exception as e:
+    print("FAIL: python3-pil missing", e, file=sys.stderr)
+    sys.exit(2)
+try:
+    im = Image.open(sys.argv[1])
+    im.load()
+except Exception as e:
+    print("FAIL: screenshot unreadable", e, file=sys.stderr)
+    sys.exit(1)
+im = im.convert("RGB")
+w, h = im.size
+if w < 200 or h < 200:
+    print(f"FAIL: screenshot too small {w}x{h}", file=sys.stderr)
+    sys.exit(1)
+roi = im.crop((0, int(h * 0.08), w, int(h * 0.92)))
+gray = roi.convert("L")
+hist = gray.histogram()
+black = sum(hist[:9]) / float(gray.width * gray.height)
+std = max(ImageStat.Stat(roi).stddev)
+if black > 0.995 or std < 2:
+    print(f"FAIL: black or uniform screenshot black={black:.3f} std={std:.2f}", file=sys.stderr)
+    sys.exit(1)
+print(f"PASS: screenshot {w}x{h} black={black:.3f} std={std:.2f}")
+PY
+  if [ "$result" = 0 ]; then
+    cp "$tmp" "$out"
+    echo "$out"
+    exit 0
+  fi
+  sleep 1
+done
+cp "$tmp" "$out.rejected.png" || true
+echo "FAIL: screenshot rejected" >&2
+exit 1

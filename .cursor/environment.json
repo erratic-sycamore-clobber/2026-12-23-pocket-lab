@@ -1,0 +1,7 @@
+{
+  "name": "Pocket Lab emulator",
+  "user": "ubuntu",
+  "virtualization": "nested",
+  "baseInstall": "for d in /agent/repos/2026-12-23-pocket-lab /workspace; do if [ -f \"$d/.cursor/android-emulator-install.sh\" ]; then exec bash \"$d/.cursor/android-emulator-install.sh\"; fi; done; echo FAIL: android-emulator-install.sh not found >&2; exit 1",
+  "install": "for d in /agent/repos/2026-12-23-pocket-lab /workspace; do if [ -f \"$d/.cursor/android-emulator-install.sh\" ]; then exec bash \"$d/.cursor/android-emulator-install.sh\"; fi; done; echo FAIL: android-emulator-install.sh not found >&2; exit 1"
+}
