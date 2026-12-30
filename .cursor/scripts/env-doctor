@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# env-doctor — preflight for cloud agents.
+set -uo pipefail
+if [ -f /etc/profile.d/android-sdk.sh ]; then . /etc/profile.d/android-sdk.sh; fi
+export ANDROID_HOME="${ANDROID_HOME:-/home/ubuntu/android-sdk}"
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-/home/ubuntu/.android/avd}"
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+
+fail=0
+pass() { echo "PASS: $*"; }
+bad() { echo "FAIL: $*"; fail=1; }
+
+echo "HOME=${HOME:-}"
+if [ "${HOME:-}" = /home/ubuntu ]; then
+  pass "HOME preserved for git"
+else
+  bad "HOME is '${HOME:-}', expected /home/ubuntu so git credentials apply"
+fi
+if command -v git >/dev/null 2>&1; then
+  if HOME=/home/ubuntu git config --global --get-regexp '^url\.' >/dev/null 2>&1; then
+    pass "git credential rewrite visible with HOME=/home/ubuntu"
+  else
+    echo "WARN: no global git url rewrite visible"
+  fi
+else
+  echo "WARN: git not installed"
+fi
+
+golden=(emu_pixel10a_api36 emu_pixel10a_api37 emu_s26ultra_api36 emu_s26ultra_api37)
+have_golden=0
+if command -v emulator >/dev/null 2>&1; then
+  for a in "${golden[@]}"; do
+    if emulator -list-avds 2>/dev/null | grep -Fxq "$a"; then have_golden=$((have_golden+1)); fi
+  done
+fi
+
+if [ ! -e /dev/kvm ]; then
+  echo "UI tests: use the emulator env"
+  if [ "$have_golden" -gt 0 ]; then
+    bad "/dev/kvm absent on an environment that has golden AVDs"
+  else
+    pass "no /dev/kvm; light environment"
+  fi
+  if [ "$fail" -eq 0 ]; then echo "DOCTOR: PASS"; exit 0; else echo "DOCTOR: FAIL"; exit 1; fi
+fi
+
+if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+  pass "/dev/kvm readable and writable"
+else
+  bad "/dev/kvm not readable and writable"
+fi
+if command -v emulator >/dev/null 2>&1 && emulator -accel-check >/dev/null 2>&1; then
+  pass "emulator -accel-check"
+else
+  bad "emulator -accel-check"
+fi
+
+echo "AVDs:"
+emulator -list-avds 2>/dev/null || true
+for a in "${golden[@]}"; do
+  if emulator -list-avds 2>/dev/null | grep -Fxq "$a"; then
+    pass "AVD $a"
+  else
+    bad "AVD $a missing"
+  fi
+  if [ -d "$ANDROID_AVD_HOME/$a.avd/snapshots/golden" ]; then
+    pass "snapshot golden $a"
+  else
+    echo "WARN: snapshot golden missing for $a"
+  fi
+done
+
+if command -v pactl >/dev/null 2>&1; then
+  pass "pactl present"
+else
+  bad "pactl missing"
+fi
+
+boot_avd=emu_pixel10a_api36
+if emulator -list-avds 2>/dev/null | grep -Fxq "$boot_avd"; then
+  if emu-start.sh "$boot_avd"; then
+    mode=""
+    elapsed=""
+    if [ -f /tmp/golden-emulator.state ]; then
+      read -r _ _ mode elapsed < /tmp/golden-emulator.state || true
+    fi
+    echo "BOOT: mode=${mode:-unknown} seconds=${elapsed:-unknown}"
+    if [ "${mode:-}" = snapshot ]; then
+      if [ "${elapsed:-999}" -le 30 ]; then
+        pass "snapshot boot ${elapsed}s <= 30s"
+      elif [ "${elapsed:-999}" -le 60 ]; then
+        echo "WARN: snapshot boot ${elapsed}s > 30s"
+      else
+        bad "snapshot boot ${elapsed}s > 60s"
+      fi
+    else
+      if [ "${elapsed:-999}" -le 120 ]; then pass "cold boot ${elapsed}s <= 120s"; else bad "cold boot ${elapsed}s > 120s"; fi
+    fi
+    if pactl list short sinks 2>/dev/null | grep -q . || pactl info >/dev/null 2>&1; then
+      pass "audio device present"
+    else
+      # pulse may be in the start script runtime dir
+      if [ -S "/tmp/golden-audio-$(id -u)/native" ]; then pass "audio device present"; else bad "audio device missing"; fi
+    fi
+    if emu-shot emulator-5554 /tmp/env-doctor-shot.png; then
+      pass "non-black screenshot"
+    else
+      bad "screenshot black or rejected"
+    fi
+  else
+    bad "emu-start.sh failed"
+  fi
+  adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+  sleep 2
+else
+  bad "default AVD $boot_avd missing"
+fi
+
+if [ "$fail" -eq 0 ]; then echo "DOCTOR: PASS"; exit 0; else echo "DOCTOR: FAIL"; exit 1; fi
